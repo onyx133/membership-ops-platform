@@ -1,0 +1,258 @@
+{% extends "base.html" %}
+{% from "partials.html" import date_time, state, empty_state, payment with context %}
+{% block title %}Operations overview · MemberOps{% endblock %}
+{% block content %}
+<header class="page-header">
+    <div>
+        <h1>Operations overview</h1>
+        <p>Monitor orders, memberships and scheduled renewals.</p>
+    </div>
+    <a class="button button-primary" href="{{ url_for('storefront') }}">Open storefront <span aria-hidden="true">↗</span></a>
+</header>
+
+<nav class="section-links" aria-label="On this page">
+    <a href="#sales">Sales</a>
+    <a href="#orders">Orders</a>
+    <a href="#subscriptions">Subscriptions</a>
+    <a href="#renewals">Renewal queue</a>
+    <a href="#plans">Plans</a>
+    <a href="#activity">Activity</a>
+</nav>
+
+<section class="metrics" aria-label="Key metrics">
+    <article class="metric-card metric-primary">
+        <div class="metric-marker marker-sales" aria-hidden="true"></div>
+        <div>
+            <h2>Collected revenue</h2>
+            <p class="metric-value">{{ overview.get('revenue_minor', 0)|money }}</p>
+            <p class="metric-detail">{{ overview.get('paid_orders', 0) }} paid {{ 'order' if overview.get('paid_orders') == 1 else 'orders' }}</p>
+        </div>
+    </article>
+    <article class="metric-card">
+        <div class="metric-marker marker-members" aria-hidden="true"></div>
+        <div>
+            <h2>Active memberships</h2>
+            <p class="metric-value">{{ overview.get('active_subscriptions', 0) }}</p>
+            <p class="metric-detail">{{ overview.get('plans', 0) }} {{ 'plan' if overview.get('plans') == 1 else 'plans' }} available</p>
+        </div>
+    </article>
+    <article class="metric-card">
+        <div class="metric-marker marker-customers" aria-hidden="true"></div>
+        <div>
+            <h2>Customer accounts</h2>
+            <p class="metric-value">{{ overview.get('customers', 0) }}</p>
+            <p class="metric-detail">{{ overview.get('orders', 0) }} total {{ 'order' if overview.get('orders') == 1 else 'orders' }}</p>
+        </div>
+    </article>
+    <article class="metric-card">
+        <div class="metric-marker marker-renewals" aria-hidden="true"></div>
+        <div>
+            <h2>Pending renewals</h2>
+            <p class="metric-value">{{ overview.get('pending_jobs', 0) }}</p>
+            <a class="metric-detail text-link" href="#renewals">View renewal queue <span aria-hidden="true">→</span></a>
+        </div>
+    </article>
+</section>
+
+<section id="sales" class="panel chart-panel" aria-labelledby="sales-heading">
+    <header class="panel-header">
+        <div>
+            <h2 id="sales-heading">Revenue trend</h2>
+            <p>Daily revenue from settled orders</p>
+        </div>
+        <div class="chart-actions">
+            {% if insights and insights.summary and insights.summary.order_count %}
+                <div class="chart-caption"><span>Average order</span><strong>{{ insights.summary.average_order_minor|money }}</strong></div>
+            {% endif %}
+            <a class="button button-small button-outline" href="{{ url_for('sales_report') }}">Download CSV</a>
+        </div>
+    </header>
+    {% if insights and insights.series %}
+        {% set observed = insights.series[-14:] %}
+        {% set forecast = insights.get('forecast') or {} %}
+        {% set projected = forecast.get('points') or [] %}
+        {% set plot = observed + projected %}
+        {% set maximum = plot|map(attribute='revenue_minor')|max %}
+        <div class="chart-key">
+            <span><i class="key-swatch" aria-hidden="true"></i>Observed <span class="muted">· Last {{ observed|length }} days</span></span>
+            {% if projected %}<span><i class="key-swatch key-projected" aria-hidden="true"></i>Forecast <span class="muted">· From {{ projected[0].date }}</span></span>{% endif %}
+        </div>
+        <figure class="revenue-chart" aria-label="Daily collected and projected revenue">
+            <div class="chart-scale" aria-hidden="true">
+                <span>{{ maximum|money }}</span>
+                <span>{{ (maximum // 2)|money }}</span>
+                <span>{{ 0|money }}</span>
+            </div>
+            <div class="chart-main">
+                <div class="chart-columns">
+                    {% for point in plot %}
+                        {% set future = loop.index0 >= (observed|length) %}
+                        <div class="chart-column{% if future %} chart-forecast{% endif %}" title="{{ point.date }} · {{ point.revenue_minor|money }}{% if future %} (forecast){% endif %}">
+                            <progress aria-label="{{ point.date }}{% if future %} forecast{% else %} observed revenue{% endif %}, {{ point.revenue_minor|money }}" max="{{ maximum if maximum > 0 else 1 }}" value="{{ point.revenue_minor }}"></progress>
+                        </div>
+                    {% endfor %}
+                </div>
+                <div class="chart-dates" aria-hidden="true">
+                    <span>{{ plot[0].date }}</span>
+                    <span>{{ plot[-1].date }}</span>
+                </div>
+            </div>
+        </figure>
+        {% if insights.get('backtest') and insights.backtest.get('mae_minor') is not none %}
+            <p class="chart-note">Average error for the {{ insights.backtest.horizon }}-day revenue total was {{ insights.backtest.mae_minor|money }} across {{ insights.backtest.windows }} backtest windows.</p>
+        {% endif %}
+    {% else %}
+        {{ empty_state('The revenue trend will appear after a payment is recorded.') }}
+    {% endif %}
+</section>
+
+<div class="operations-grid">
+    <section id="orders" class="panel" aria-labelledby="orders-heading">
+        <header class="panel-header">
+            <div>
+                <h2 id="orders-heading">Orders</h2>
+                <p>Payment status and recent checkout activity</p>
+            </div>
+            <a class="button button-small button-outline" href="{{ url_for('storefront') }}">New order</a>
+        </header>
+        {% if orders %}
+            <div class="table-wrap" role="region" aria-label="Orders" tabindex="0">
+                <table>
+                    <thead><tr><th scope="col">Order</th><th scope="col">Amount</th><th scope="col">Status</th><th scope="col"><span class="visually-hidden">Payment action</span></th></tr></thead>
+                    <tbody>
+                    {% for order in orders %}
+                        <tr>
+                            <th scope="row"><span class="table-primary">#{{ order.id }} · {{ order.customer_name }}</span><small>{{ order.plan_name }}</small></th>
+                            <td class="nowrap">{{ order.amount_minor|money }}</td>
+                            <td>{{ state(order.status) }}</td>
+                            <td class="row-action">{{ payment(order, csrf_token, 'dashboard') }}</td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            {{ empty_state('No orders have been created yet.') }}
+        {% endif %}
+    </section>
+
+    <section id="subscriptions" class="panel" aria-labelledby="subscriptions-heading">
+        <header class="panel-header">
+            <div>
+                <h2 id="subscriptions-heading">Subscriptions</h2>
+                <p>Membership status and expiration in UTC</p>
+            </div>
+        </header>
+        {% if subscriptions %}
+            <div class="table-wrap" role="region" aria-label="Subscriptions" tabindex="0">
+                <table>
+                    <thead><tr><th scope="col">Member</th><th scope="col">Expires at</th><th scope="col">Status</th><th scope="col"><span class="visually-hidden">Renewal action</span></th></tr></thead>
+                    <tbody>
+                    {% for subscription in subscriptions %}
+                        <tr>
+                            <th scope="row"><span class="table-primary">{{ subscription.customer_name }}</span><small>#{{ subscription.id }} · {{ subscription.plan_name }}</small></th>
+                            <td class="nowrap">{{ date_time(subscription.expires_at) }}</td>
+                            <td>{{ state(subscription.status) }}</td>
+                            <td class="row-action">
+                                <form method="post" action="{{ url_for('renewal_create', subscription_id=subscription.id) }}">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                    <input type="hidden" name="request_id" value="{{ request_key() }}">
+                                    <input type="hidden" name="return_to" value="dashboard">
+                                    <button class="button button-small button-outline" type="submit" aria-label="Queue renewal for {{ subscription.customer_name }}">Queue renewal</button>
+                                </form>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            {{ empty_state('A subscription begins after an order is paid.') }}
+        {% endif %}
+    </section>
+
+    <section id="renewals" class="panel" aria-labelledby="renewals-heading">
+        <header class="panel-header">
+            <div>
+                <h2 id="renewals-heading">Renewal queue</h2>
+                <p>Pending and applied membership renewals</p>
+            </div>
+            <form method="post" action="{{ url_for('worker_run') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="return_to" value="dashboard">
+                <button class="button button-small button-primary" type="submit">Run worker</button>
+            </form>
+        </header>
+        {% if jobs %}
+            <div class="table-wrap" role="region" aria-label="Renewal queue" tabindex="0">
+                <table>
+                    <thead><tr><th scope="col">Job</th><th scope="col">Queued at (UTC)</th><th scope="col">Status</th></tr></thead>
+                    <tbody>
+                    {% for job in jobs %}
+                        <tr><th scope="row"><span class="table-primary">#{{ job.id }}</span><small>Subscription #{{ job.subscription_id }}</small></th><td class="nowrap">{{ date_time(job.created_at) }}</td><td>{{ state(job.status) }}</td></tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            {{ empty_state('Queue a renewal from the subscriptions table.') }}
+        {% endif %}
+    </section>
+
+    <section id="activity" class="panel" aria-labelledby="activity-heading">
+        <header class="panel-header">
+            <div><h2 id="activity-heading">Activity</h2><p>Recent order, payment and membership events</p></div>
+        </header>
+        {% if events %}
+            <ol class="activity-list">
+                {% for event in events[:10] %}
+                    <li>
+                        <span class="activity-dot" aria-hidden="true"></span>
+                        <div><strong>{{ event.message }}</strong><small>{{ event.kind|replace('_', ' ')|replace('.', ' · ') }}</small></div>
+                        {{ date_time(event.created_at) }}
+                    </li>
+                {% endfor %}
+            </ol>
+        {% else %}
+            {{ empty_state('Recent operations will appear here.') }}
+        {% endif %}
+    </section>
+
+    <section id="plans" class="panel plan-admin" aria-labelledby="plans-heading">
+        <header class="panel-header">
+            <div><h2 id="plans-heading">Membership plans</h2><p>Manage plans listed in the storefront.</p></div>
+        </header>
+        <div class="table-wrap" role="region" aria-label="Membership plans" tabindex="0">
+            {% if plans %}
+                <table>
+                    <thead><tr><th scope="col">Plan</th><th scope="col">Duration</th><th scope="col">Price</th></tr></thead>
+                    <tbody>
+                    {% for plan in plans %}
+                        <tr><th scope="row"><span class="table-primary">{{ plan.name }}</span></th><td>{{ plan.duration_days }} {{ 'day' if plan.duration_days == 1 else 'days' }}</td><td class="nowrap">{{ plan.amount_minor|money }}</td></tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            {% else %}
+                {{ empty_state('Add a plan to make it available in the storefront.') }}
+            {% endif %}
+        </div>
+        <form class="plan-form" method="post" action="{{ url_for('plan_create') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="return_to" value="dashboard">
+            <div class="field-group">
+                <label class="field-label" for="plan-name">Plan name</label>
+                <input id="plan-name" name="name" type="text" maxlength="100" required>
+            </div>
+            <div class="field-group">
+                <label class="field-label" for="plan-duration">Duration (days)</label>
+                <input id="plan-duration" name="duration_days" type="number" min="1" step="1" required>
+            </div>
+            <div class="field-group">
+                <label class="field-label" for="plan-price">Price ({{ overview.get('currency', 'USD') }} cents)</label>
+                <input id="plan-price" name="amount_minor" type="number" min="1" step="1" required>
+            </div>
+            <button class="button button-primary" type="submit">Add plan</button>
+        </form>
+    </section>
+</div>
+{% endblock %}

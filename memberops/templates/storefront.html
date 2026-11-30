@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% from "partials.html" import state, empty_state, payment with context %}
+{% block title %}Membership storefront · MemberOps{% endblock %}
+{% block content %}
+<header class="page-header">
+    <div>
+        <h1>Membership storefront</h1>
+        <p>Choose a plan and try the checkout with a simulated payment.</p>
+    </div>
+    <a class="button button-outline" href="{{ url_for('dashboard') }}">Back to operations</a>
+</header>
+
+<div class="store-grid">
+    <section class="panel checkout-panel" aria-labelledby="checkout-heading">
+        <header class="panel-header">
+            <div><h2 id="checkout-heading">Create an order</h2><p>Select a customer account and membership plan.</p></div>
+        </header>
+        {% if plans and customers %}
+            <form class="checkout-form" method="post" action="{{ url_for('checkout') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="request_id" value="{{ request_key() }}">
+                <input type="hidden" name="return_to" value="store">
+                <fieldset class="plan-fieldset">
+                    <legend class="field-label">Membership plan</legend>
+                    <div class="plan-list">
+                        {% for plan in plans %}
+                            <label class="plan-choice">
+                                <input type="radio" name="plan_id" value="{{ plan.id }}"{% if loop.first %} checked{% endif %} required>
+                                <span class="plan-details"><strong>{{ plan.name }}</strong><small>{{ plan.duration_days }} {{ 'day' if plan.duration_days == 1 else 'days' }} of access</small></span>
+                                <strong class="plan-price">{{ plan.amount_minor|money }}</strong>
+                            </label>
+                        {% endfor %}
+                    </div>
+                </fieldset>
+                <div class="field-group">
+                    <label class="field-label" for="checkout-customer">Customer account</label>
+                    <select id="checkout-customer" name="customer_id" required>
+                        {% for customer in customers %}<option value="{{ customer.id }}">{{ customer.name }}</option>{% endfor %}
+                    </select>
+                </div>
+                <button class="button button-primary" type="submit">Create order <span aria-hidden="true">→</span></button>
+            </form>
+        {% elif not plans %}
+            {{ empty_state('No membership plans are available.') }}
+        {% else %}
+            {{ empty_state('Create a customer account to continue.') }}
+        {% endif %}
+    </section>
+
+    <div class="store-aside">
+        {% if focus_order %}
+            <section class="panel payment-panel" aria-labelledby="payment-heading">
+                <header class="panel-header">
+                    <div><h2 id="payment-heading">Order #{{ focus_order.id }}</h2><p>{{ focus_order.customer_name }} · {{ focus_order.plan_name }}</p></div>
+                    {{ state(focus_order.status) }}
+                </header>
+                <div class="payment-body">
+                    <div class="payment-total"><span>{{ 'Amount due' if focus_order.status == 'pending' else 'Paid' }}</span><strong>{{ focus_order.amount_minor|money }}</strong></div>
+                    {% if focus_order.status == 'paid' and focus_order.subscription_id %}
+                        <p>Subscription #{{ focus_order.subscription_id }} is available in operations.</p>
+                    {% else %}
+                        {{ payment(focus_order, csrf_token, 'store') }}
+                    {% endif %}
+                </div>
+            </section>
+        {% endif %}
+        <section class="panel" aria-labelledby="customers-heading">
+            <header class="panel-header">
+                <div><h2 id="customers-heading">New customer</h2><p>Add an account to use at checkout.</p></div>
+            </header>
+            <form class="customer-form" method="post" action="{{ url_for('customer_create') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="return_to" value="store">
+                <div class="field-group">
+                    <label class="field-label" for="customer-name">Name</label>
+                    <input id="customer-name" name="name" type="text" autocomplete="name" maxlength="100" required>
+                </div>
+                <button class="button button-outline" type="submit">Add customer</button>
+            </form>
+        </section>
+    </div>
+
+    <section class="panel storefront-orders" aria-labelledby="store-orders-heading">
+        <header class="panel-header">
+            <div><h2 id="store-orders-heading">Recent orders</h2><p>Pay a pending order to activate its subscription.</p></div>
+        </header>
+        {% if orders %}
+            <div class="table-wrap" role="region" aria-label="Recent orders" tabindex="0">
+                <table>
+                    <thead><tr><th scope="col">Order</th><th scope="col">Plan</th><th scope="col">Amount</th><th scope="col">Status</th><th scope="col"><span class="visually-hidden">Payment action</span></th></tr></thead>
+                    <tbody>
+                    {% for order in orders[:12] %}
+                        <tr>
+                            <th scope="row"><span class="table-primary">#{{ order.id }} · {{ order.customer_name }}</span></th>
+                            <td>{{ order.plan_name }}</td><td class="nowrap">{{ order.amount_minor|money }}</td><td>{{ state(order.status) }}</td>
+                            <td class="row-action">{{ payment(order, csrf_token, 'store') }}</td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            {{ empty_state('New orders will appear here.') }}
+        {% endif %}
+    </section>
+</div>
+{% endblock %}

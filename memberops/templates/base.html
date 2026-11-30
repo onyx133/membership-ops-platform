@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Manage membership sales, payment events and renewals.">
+    <title>{% block title %}MemberOps{% endblock %}</title>
+    <link rel="icon" href="{{ url_for('static', filename='favicon.png') }}" type="image/png">
+    <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+</head>
+<body>
+    {% macro icon(name) -%}
+        <span class="icon icon-{{ name }}" aria-hidden="true"></span>
+    {%- endmacro %}
+    <a class="skip-link" href="#main-content">Skip to content</a>
+    <div class="app-shell">
+        <aside class="sidebar">
+            <a class="brand" href="{{ url_for('dashboard') }}">
+                <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+                <span>MemberOps</span>
+            </a>
+            <nav class="navigation" aria-label="Main">
+                <a class="nav-link {% if request.endpoint == 'dashboard' %}current{% endif %}" href="{{ url_for('dashboard') }}"{% if request.endpoint == 'dashboard' %} aria-current="page"{% endif %}>
+                    {{ icon('dashboard') }} <span>Overview</span>
+                </a>
+                <a class="nav-link {% if request.endpoint == 'storefront' %}current{% endif %}" href="{{ url_for('storefront') }}"{% if request.endpoint == 'storefront' %} aria-current="page"{% endif %}>
+                    {{ icon('store') }} <span>Storefront</span>
+                </a>
+            </nav>
+            <div class="sidebar-footer">
+                <span class="environment-dot" aria-hidden="true"></span>
+                <span>Local demo</span>
+            </div>
+        </aside>
+        <main id="main-content" class="main-content">
+            {% if notice %}
+                <div class="notice" role="status"><span class="notice-mark" aria-hidden="true">i</span>{{ notice }}</div>
+            {% endif %}
+            {% block content %}{% endblock %}
+        </main>
+    </div>
+</body>
+</html>

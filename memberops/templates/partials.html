@@ -1,0 +1,30 @@
+{% macro date_time(value) -%}
+    {%- if value -%}
+        <time datetime="{{ value }}" title="{{ value }}">{{ value[:10] }}{% if value|length > 15 %} · {{ value[11:16] }}{% endif %}</time>
+    {%- else -%}
+        <span class="muted">—</span>
+    {%- endif -%}
+{%- endmacro %}
+
+{% macro state(value) -%}
+    <span class="state state-{{ value|lower|replace('_', '-') }}">{{ value|replace('_', ' ') }}</span>
+{%- endmacro %}
+
+{% macro empty_state(text) -%}
+    <p class="empty-state">{{ text }}</p>
+{%- endmacro %}
+
+{% macro payment(order, csrf_token, return_to) -%}
+    {% if order.status == 'pending' %}
+        <form method="post" action="{{ url_for('demo_payment', order_id=order.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="event_id" value="{{ request_key() }}">
+            <input type="hidden" name="amount_minor" value="{{ order.amount_minor }}">
+            <input type="hidden" name="currency" value="{{ order.currency }}">
+            <input type="hidden" name="return_to" value="{{ return_to }}">
+            <button class="button button-small {% if return_to == 'store' %}button-primary{% else %}button-outline{% endif %}" type="submit" aria-label="Simulate payment for order {{ order.id }}">
+                Simulate payment
+            </button>
+        </form>
+    {% endif %}
+{%- endmacro %}
